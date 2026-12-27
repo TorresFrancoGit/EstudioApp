@@ -29,10 +29,31 @@ async function createClient(override?: ConfigOverride): Promise<GoogleGenAI> {
   return new GoogleGenAI({ apiKey });
 }
 
-function cleanJsonString(raw: string): string {
+function extractJsonCandidate(raw: string): string {
   const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return candidate.slice(firstBrace, lastBrace + 1);
+  }
+  return candidate;
+}
+
+function parseRobustJson<T>(raw: string): T {
+  const candidate = extractJsonCandidate(raw);
+  try {
+    return JSON.parse(candidate) as T;
+  } catch {
+    // Strip trailing commas and JS-style comments sometimes emitted by fast models
+    const repaired = candidate
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    return JSON.parse(repaired) as T;
+  }
 }
 
 export async function testGeminiConnection(override?: ConfigOverride): Promise<{ ok: boolean; model: string; message: string }> {
@@ -81,20 +102,51 @@ export async function callGeminiJson<T>(opts: {
     }
   }
 
+  const strictSystem = `${opts.systemInstruction}\n\nIMPORTANTE: Devolvé ÚNICAMENTE un objeto JSON válido RFC 8259 (claves entre comillas dobles, sin comas finales, sin comentarios ni texto fuera del JSON).`;
+
   const res = await ai.models.generateContent({
     model,
     contents: [{ role: 'user', parts }],
     config: {
-      systemInstruction: opts.systemInstruction,
+      systemInstruction: strictSystem,
       responseMimeType: 'application/json',
-      temperature: 0.25,
+      temperature: 0.2,
     },
   });
 
   const usage = res.usageMetadata;
-  const inputTokens = usage?.promptTokenCount || 0;
-  const outputTokens = usage?.candidatesTokenCount || 0;
-  const cachedTokens = usage?.cachedContentTokenCount || 0;
+  let inputTokens = usage?.promptTokenCount || 0;
+  let outputTokens = usage?.candidatesTokenCount || 0;
+  let cachedTokens = usage?.cachedContentTokenCount || 0;
+
+  let data: T;
+  try {
+    data = parseRobustJson<T>(res.text || '{}');
+  } catch {
+    // One automatic repair pass when fast models emit malformed JSON
+    const fixRes = await ai.models.generateContent({
+      model,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `Corregí y devolvé únicamente JSON válido RFC 8259 (sin cambiar los datos) a partir de esta salida:\n\n${(res.text || '').slice(0, 60000)}`,
+            },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: 'application/json',
+        temperature: 0,
+      },
+    });
+    const fixUsage = fixRes.usageMetadata;
+    inputTokens += fixUsage?.promptTokenCount || 0;
+    outputTokens += fixUsage?.candidatesTokenCount || 0;
+    cachedTokens += fixUsage?.cachedContentTokenCount || 0;
+    data = parseRobustJson<T>(fixRes.text || '{}');
+  }
 
   logTokenUsage({
     subjectId: opts.subjectId ?? null,
@@ -105,8 +157,6 @@ export async function callGeminiJson<T>(opts: {
     cachedTokens,
   });
 
-  const text = cleanJsonString(res.text || '{}');
-  const data = JSON.parse(text) as T;
   return { data, model, inputTokens, outputTokens };
 }
 

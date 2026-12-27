@@ -78,24 +78,44 @@ export default function LibraryManager({
 
   async function handleFilesUpload(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    setBusyLabel(`Subiendo y extrayendo texto local de ${fileList.length} archivo(s) (0 tokens)...`);
+    const filesArr = Array.from(fileList);
     setBanner(null);
+    let totalCreated = 0;
+    let latestDetail: SubjectDetail | null = null;
     try {
-      const form = new FormData();
-      Array.from(fileList).forEach(f => form.append('files', f));
-      form.append('kind', uploadKind);
-      if (uploadUnitId) form.append('unitId', uploadUnitId);
+      for (let i = 0; i < filesArr.length; i++) {
+        const f = filesArr[i];
+        setBusyLabel(`Subiendo y extrayendo texto local (${i + 1}/${filesArr.length}): ${f.name} (0 tokens)...`);
+        const form = new FormData();
+        form.append('files', f);
+        form.append('kind', uploadKind);
+        if (uploadUnitId) form.append('unitId', uploadUnitId);
 
-      const res = await fetch(`/api/subjects/${detail.subject.id}/upload`, {
-        method: 'POST',
-        body: form,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error subiendo archivos');
-      onDetailChange(data.detail);
+        const res = await fetch(`/api/subjects/${detail.subject.id}/upload`, {
+          method: 'POST',
+          body: form,
+        });
+        const rawText = await res.text();
+        let data: { error?: string; createdCount?: number; detail?: SubjectDetail } = {};
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          if (res.status === 413) {
+            throw new Error(`El archivo "${f.name}" supera el límite de tamaño de Vercel (4,5 MB por archivo). En tu PC local no tiene este límite.`);
+          }
+          throw new Error(rawText.slice(0, 180) || `Error HTTP ${res.status} subiendo "${f.name}"`);
+        }
+        if (!res.ok) throw new Error(data.error || `Error subiendo "${f.name}"`);
+        totalCreated += data.createdCount || 0;
+        if (data.detail) {
+          latestDetail = data.detail;
+          onDetailChange(data.detail);
+        }
+      }
+      if (latestDetail) onDetailChange(latestDetail);
       setBanner({
         type: 'ok',
-        text: `Se incorporaron ${data.createdCount} documento(s) con extracción local (0 tokens consumidos).`,
+        text: `Se incorporaron ${totalCreated} documento(s) con extracción local (0 tokens consumidos).`,
       });
     } catch (err) {
       setBanner({ type: 'err', text: err instanceof Error ? err.message : 'Error subiendo archivos' });
@@ -437,7 +457,10 @@ export default function LibraryManager({
                   Pegar programa manual
                 </button>
               )}
-              <button className="btn btn-sm" onClick={() => setShowAddUnit(v => !v)}>
+              <button className="btn btn-sm" onClick={() => {
+                setNewUnitNum(detail.units.length + 1);
+                setShowAddUnit(v => !v);
+              }}>
                 <FolderPlus size={13} /> + Unidad manual
               </button>
             </div>

@@ -212,15 +212,17 @@ export default function TutorChat({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
               className={`btn btn-sm ${tier === 'fast' ? 'btn-primary' : ''}`}
+              title={`Modelo rápido/económico: ${modelFast}`}
               onClick={() => setTier('fast')}
             >
-              ⚡ Flash
+              ⚡ Rápido
             </button>
             <button
               className={`btn btn-sm ${tier === 'pro' ? 'btn-primary' : ''}`}
+              title={`Modelo profundo: ${modelPro}`}
               onClick={() => setTier('pro')}
             >
-              🧠 Pro
+              🧠 Profundo
             </button>
             <button className="btn btn-sm" onClick={handleClear} title="Limpiar chat">
               <Trash2 size={13} />

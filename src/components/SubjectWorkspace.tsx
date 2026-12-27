@@ -7,6 +7,7 @@ import {
   BookOpen,
   Eye,
   FolderOpen,
+  HelpCircle,
   KeyRound,
   LayoutGrid,
   MessageSquare,
@@ -32,6 +33,7 @@ interface SubjectWorkspaceProps {
   onZoomChange: (next: number) => void;
   onToggleSidebar: () => void;
   onOpenSettings: () => void;
+  onOpenTutorial: (step?: number) => void;
   onDetailChange: (detail: SubjectDetail) => void;
   onTokensUpdated: () => Promise<void>;
 }
@@ -63,6 +65,7 @@ export default function SubjectWorkspace({
   onZoomChange,
   onToggleSidebar,
   onOpenSettings,
+  onOpenTutorial,
   onDetailChange,
   onTokensUpdated,
 }: SubjectWorkspaceProps) {
@@ -260,6 +263,14 @@ export default function SubjectWorkspace({
               </button>
             </>
           )}
+
+          <button
+            className="icon-btn"
+            title="Abrir tutorial de uso"
+            onClick={() => onOpenTutorial(tab === 'library' ? 2 : tab === 'tutor' ? 5 : 4)}
+          >
+            <HelpCircle size={15} />
+          </button>
 
           <button className="icon-btn" title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} onClick={onToggleDark}>
             {darkMode ? <Sun size={15} /> : <Moon size={15} />}

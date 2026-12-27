@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookMarked, KeyRound, Loader2, Moon, Sun } from 'lucide-react';
+import { BookMarked, HelpCircle, KeyRound, Loader2, Moon, Sun } from 'lucide-react';
 import type { SubjectDetail, SubjectSummary } from '@/lib/types';
 import SubjectsHome from './SubjectsHome';
 import SubjectWorkspace from './SubjectWorkspace';
 import SettingsModal, { type SettingsState } from './SettingsModal';
+import TutorialModal from './TutorialModal';
 
 export default function EstudioApp() {
   const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
@@ -15,6 +16,8 @@ export default function EstudioApp() {
   const [zoom, setZoom] = useState(100);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tutorialState, setTutorialState] = useState<{ open: boolean; step: number }>({ open: false, step: 0 });
+  const [createTrigger, setCreateTrigger] = useState(0);
   const [settings, setSettings] = useState<SettingsState>({
     hasKey: false,
     maskedKey: '',
@@ -179,6 +182,7 @@ export default function EstudioApp() {
           onZoomChange={handleZoomChange}
           onToggleSidebar={handleToggleSidebar}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenTutorial={(step = 0) => setTutorialState({ open: true, step })}
           onDetailChange={d => setActiveDetail(d)}
           onTokensUpdated={refreshActiveAndGlobal}
         />
@@ -189,11 +193,22 @@ export default function EstudioApp() {
               <BookMarked size={20} />
               <div>
                 <div className="brand-title">EstudioApp</div>
-                <div className="brand-sub">Estudio Personal con Gemini API · 100% Local</div>
+                <div className="brand-sub">
+                  {settings.storageMode === 'vercel-byok'
+                    ? 'Estudio Personal con Gemini API · Modo Nube'
+                    : 'Estudio Personal con Gemini API · 100% Local'}
+                </div>
               </div>
             </div>
 
             <div className="topbar-actions">
+              <button
+                className="top-btn"
+                title="Abrir tutorial interactivo de uso"
+                onClick={() => setTutorialState({ open: true, step: 0 })}
+              >
+                <HelpCircle size={14} /> Tutorial
+              </button>
               <button
                 className="icon-btn"
                 title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
@@ -216,8 +231,10 @@ export default function EstudioApp() {
             hasApiKey={settings.hasKey}
             storageMode={settings.storageMode}
             globalTokens={globalTokens}
+            createModalTrigger={createTrigger}
             onOpenSubject={openSubject}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenTutorial={(step = 0) => setTutorialState({ open: true, step })}
             onRefresh={refreshGlobal}
           />
         </div>
@@ -227,6 +244,15 @@ export default function EstudioApp() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onUpdated={cfg => setSettings(cfg)}
+      />
+
+      <TutorialModal
+        open={tutorialState.open}
+        initialStep={tutorialState.step}
+        storageMode={settings.storageMode}
+        onClose={() => setTutorialState(prev => ({ ...prev, open: false }))}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onCreateSubject={activeDetail ? undefined : () => setCreateTrigger(n => n + 1)}
       />
     </>
   );

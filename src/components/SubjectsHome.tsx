@@ -1,16 +1,29 @@
 'use client';
 
-import { useState } from 'react';
-import { BookOpen, KeyRound, Plus, Trash2, UploadCloud, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  HelpCircle,
+  KeyRound,
+  Plus,
+  Trash2,
+  UploadCloud,
+  X,
+} from 'lucide-react';
 import type { SubjectSummary } from '@/lib/types';
+import { TUTORIAL_STEPS } from './TutorialModal';
 
 interface SubjectsHomeProps {
   subjects: SubjectSummary[];
   hasApiKey: boolean;
   storageMode: 'local' | 'vercel-byok';
   globalTokens: { inputTokens: number; outputTokens: number; cachedTokens: number; callsCount: number };
+  createModalTrigger?: number;
   onOpenSubject: (id: string) => void;
   onOpenSettings: () => void;
+  onOpenTutorial: (stepIndex?: number) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -19,11 +32,14 @@ export default function SubjectsHome({
   hasApiKey,
   storageMode,
   globalTokens,
+  createModalTrigger = 0,
   onOpenSubject,
   onOpenSettings,
+  onOpenTutorial,
   onRefresh,
 }: SubjectsHomeProps) {
   const [creating, setCreating] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     name: '',
@@ -34,6 +50,31 @@ export default function SubjectsHome({
     focusNotes: '',
     initialUnits: 4,
   });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('estudioapp_home_guide');
+      if (saved === '0') setGuideOpen(false);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (createModalTrigger > 0) setCreating(true);
+  }, [createModalTrigger]);
+
+  function toggleGuide() {
+    setGuideOpen(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('estudioapp_home_guide', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -86,13 +127,10 @@ export default function SubjectsHome({
             </p>
           </div>
           <div className="home-actions">
-            {storageMode === 'vercel-byok' && (
-          <div className="alert-box alert-ok">
-            <strong>Modo Nube (Vercel · Bring-Your-Own-Key):</strong> tu clave de Gemini se guarda únicamente en una cookie privada <code>HttpOnly</code> de tu navegador. Los datos en Vercel usan almacenamiento temporal de sesión; para guardado permanente en disco, ejecutá EstudioApp en tu PC con <code>Iniciar_EstudioApp.bat</code>.
-          </div>
-        )}
-
-        {!hasApiKey && (
+            <button className="btn" onClick={() => onOpenTutorial(0)}>
+              <HelpCircle size={15} /> Ver Tutorial
+            </button>
+            {!hasApiKey && (
               <button className="btn btn-soft" onClick={onOpenSettings}>
                 <KeyRound size={15} /> Conectar Gemini API Key
               </button>
@@ -126,7 +164,9 @@ export default function SubjectsHome({
           <div className="stat-card">
             <div className="stat-label">Materias cargadas</div>
             <div className="stat-val">{subjects.length}</div>
-            <div className="stat-sub">Almacenadas en SQLite local</div>
+            <div className="stat-sub">
+              {storageMode === 'vercel-byok' ? 'SQLite temporal de sesión' : 'Almacenadas en SQLite local'}
+            </div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Archivos / Lecturas</div>
@@ -148,20 +188,14 @@ export default function SubjectsHome({
         </section>
 
         {subjects.length === 0 ? (
-          <div className="empty-box">
+          <div className="empty-box" style={{ marginBottom: 22 }}>
             <UploadCloud size={36} style={{ opacity: 0.6, marginBottom: 10 }} />
             <h3 style={{ margin: '0 0 6px 0', color: 'var(--text)' }}>Tu espacio de estudio está listo para empezar de cero</h3>
             <p style={{ margin: '0 0 16px 0', fontSize: 13.5 }}>
               Creá tu primera materia, subí tus PDFs, presentaciones PowerPoint o Word, y generá integradores y mapas conceptuales con Gemini.
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-              {storageMode === 'vercel-byok' && (
-          <div className="alert-box alert-ok">
-            <strong>Modo Nube (Vercel · Bring-Your-Own-Key):</strong> tu clave de Gemini se guarda únicamente en una cookie privada <code>HttpOnly</code> de tu navegador. Los datos en Vercel usan almacenamiento temporal de sesión; para guardado permanente en disco, ejecutá EstudioApp en tu PC con <code>Iniciar_EstudioApp.bat</code>.
-          </div>
-        )}
-
-        {!hasApiKey && (
+              {!hasApiKey && (
                 <button className="btn btn-soft" onClick={onOpenSettings}>
                   <KeyRound size={15} /> Configurar Gemini API Key
                 </button>
@@ -169,10 +203,13 @@ export default function SubjectsHome({
               <button className="btn btn-primary" onClick={() => setCreating(true)}>
                 <Plus size={15} /> Crear primera materia
               </button>
+              <button className="btn" onClick={() => onOpenTutorial(0)}>
+                <HelpCircle size={15} /> Abrir tutorial interactivo
+              </button>
             </div>
           </div>
         ) : (
-          <section className="subjects-grid">
+          <section className="subjects-grid" style={{ marginBottom: 22 }}>
             {subjects.map(s => (
               <div key={s.id} className="subject-card" onClick={() => onOpenSubject(s.id)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
@@ -213,6 +250,55 @@ export default function SubjectsHome({
             ))}
           </section>
         )}
+
+        {/* INLINE QUICK-START TUTORIAL SECTION */}
+        <section className="guide-section" aria-label="Guía rápida de uso">
+          <div className="guide-head">
+            <div>
+              <h2 className="guide-title">
+                <HelpCircle size={17} /> Guía rápida: ¿Cómo usar EstudioApp en 6 pasos?
+              </h2>
+              <p className="guide-sub">
+                Hacé clic en cualquier paso para ver los detalles y atajos interactivos.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+              <button className="btn btn-sm btn-soft" onClick={() => onOpenTutorial(0)}>
+                Recorrido guiado →
+              </button>
+              <button
+                className="btn btn-sm"
+                onClick={toggleGuide}
+                aria-expanded={guideOpen}
+                title={guideOpen ? 'Ocultar guía rápida' : 'Mostrar guía rápida'}
+              >
+                {guideOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                {guideOpen ? 'Ocultar' : 'Mostrar'}
+              </button>
+            </div>
+          </div>
+
+          {guideOpen && (
+            <div className="guide-grid">
+              {TUTORIAL_STEPS.map((step, idx) => (
+                <button
+                  key={step.id}
+                  type="button"
+                  className="guide-step-card"
+                  onClick={() => onOpenTutorial(idx)}
+                >
+                  <div className="guide-step-top">
+                    <span className="guide-step-badge">Paso {step.id}</span>
+                    <span className="chip">{step.badge}</span>
+                  </div>
+                  <div className="guide-step-title">{step.title.replace(/^\d+\.\s*/, '')}</div>
+                  <div className="guide-step-desc">{step.summary}</div>
+                  <div className="guide-step-more">Ver instrucciones →</div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       {creating && (
